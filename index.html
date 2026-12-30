@@ -578,7 +578,7 @@ details>summary::-webkit-details-marker{display:none}
 </style>
 </head><body>
 <div class="wrap"><div id="app"></div></div>
-<script id="state" type="application/json">{"updated": "2026-12-30", "updatedAt": "07:08", "show": 4, "capped": true, "streams": true, "news": [], "newsAll": 0, "fold": true, "kata": [], "kataAll": 0, "target": 3, "items": [], "yago": [], "posted": []}</script>
+<script id="state" type="application/json">{"updated": "2026-12-30", "updatedAt": "16:31", "show": 4, "capped": true, "streams": true, "news": [], "newsAll": 0, "fold": true, "kata": [], "kataAll": 0, "target": 3, "items": [], "yago": [], "posted": []}</script>
 <script>(function () {
   const LIMIT = 140;
   const KEY = "kuma-x-state";
@@ -634,7 +634,7 @@ details>summary::-webkit-details-marker{display:none}
   function staleBanner() {
     if (S.updated === localToday() && S.capped) {
       return `<div class="alert" role="alert">今朝は新しい候補を取れていません。<br>
-        Xの読み取りが今月の上限に達しているためです。広報が対応します。
+        Xの読み取りが今月の上限に達しているためです。
         下に候補が出ている場合は、前日までに取れていたものです。</div>`;
     }
     if (S.updated === localToday()) return "";
