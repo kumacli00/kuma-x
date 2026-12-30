@@ -575,10 +575,18 @@ details>summary::-webkit-details-marker{display:none}
   .yago-media img,.yago-media video{width:100%;border-radius:10px;display:block;background:#111}
   .yago-card .btn-post{background:#2E3F4C;border-color:#2E3F4C}
   .yago-textonly{display:inline-block;margin-top:.55rem;font-size:.8rem;color:var(--muted)}
+
+  /* ---- 「今日の候補／過去の候補」のタブ（2026-12-30）---- */
+  .tabs{display:flex;gap:.4rem;margin:0 0 1rem;position:sticky;top:0;z-index:5;
+    background:var(--bg,#eef0f4);padding:.5rem 0}
+  .tab{flex:1 1 0;padding:.7rem .5rem;border-radius:var(--r);border:1px solid var(--line);
+    background:var(--surface);color:var(--muted);font-weight:700;font-size:.95rem;cursor:pointer}
+  .tab.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .tab-n{font-weight:500;font-size:.78rem;margin-left:.4rem;opacity:.85}
 </style>
 </head><body>
 <div class="wrap"><div id="app"></div></div>
-<script id="state" type="application/json">{"updated": "2026-12-30", "updatedAt": "16:31", "show": 4, "capped": true, "streams": true, "news": [], "newsAll": 0, "fold": true, "kata": [], "kataAll": 0, "target": 3, "items": [], "yago": [], "posted": []}</script>
+<script id="state" type="application/json">{"updated": "2026-12-30", "updatedAt": "16:45", "show": 4, "capped": true, "streams": true, "news": [], "newsAll": 0, "fold": true, "kata": [], "kataAll": 0, "target": 3, "items": [], "yago": [], "posted": [], "archive": {"count": 333, "days": 79, "from": "2026-09-03", "to": "2026-12-10", "url": "kako.json?v=2026-12-30-1645"}}</script>
 <script>(function () {
   const LIMIT = 140;
   const KEY = "kuma-x-state";
@@ -690,12 +698,80 @@ details>summary::-webkit-details-marker{display:none}
     return Math.ceil(w / 2);
   };
 
+  // ---- 「過去の候補」タブ（2026-12-30）。今日の候補は2日で消えるので、前に出した候補はこちらで見返す ----
+  let tab = "today";             // "today" | "kako"
+  let ARCH = null;               // 読み込んだ控え（null＝まだ読んでいない）
+  let archErr = "";
+  let archDays = 5;              // 何日ぶん出すか（「もっと前を見る」で増える）
+  function loadArch() {
+    if (ARCH || !S.archive) return;
+    fetch(S.archive.url, { cache: "no-store" }).then(r => {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(j => {
+      ARCH = j.items || [];
+      ARCH.forEach(i => { i.compose = composeFor(i, i.draft || ""); });
+      archErr = ""; render();
+    })
+      .catch(e => { archErr = String(e && e.message || e); render(); });
+  }
+  function tabBar() {
+    if (!S.archive) return "";
+    return `<div class="tabs" role="tablist">
+      <button class="tab${tab === "today" ? " on" : ""}" id="tab-today" role="tab">今日の候補</button>
+      <button class="tab${tab === "kako" ? " on" : ""}" id="tab-kako" role="tab">過去の候補<span class="tab-n">${n(S.archive.count)}件</span></button>
+    </div>`;
+  }
+  function bindTabs() {
+    const a = document.getElementById("tab-today"), b = document.getElementById("tab-kako");
+    if (a) a.onclick = () => { tab = "today"; msg = ""; render(); scrollTo(0, 0); };
+    if (b) b.onclick = () => { tab = "kako"; msg = ""; loadArch(); render(); scrollTo(0, 0); };
+  }
+  const youbi = d => "日月火水木金土"[new Date(d + "T00:00:00").getDay()];
+  function renderKako() {
+    let body = "";
+    let shownItems = [];
+    if (archErr) {
+      body = `<div class="done-note">過去の候補を読み込めませんでした（${esc(archErr)}）。電波のよい所でもう一度開いてください。</div>`;
+    } else if (!ARCH) {
+      body = `<div class="done-note">過去の候補を読み込んでいます…</div>`;
+    } else if (!ARCH.length) {
+      body = `<div class="done-note">過去の候補はまだありません。</div>`;
+    } else {
+      const days = [...new Set(ARCH.map(i => i.firstSeen))];      // 新しい日が先
+      const use = days.slice(0, archDays);
+      body = use.map(d => {
+        const rows = ARCH.filter(i => i.firstSeen === d);
+        shownItems = shownItems.concat(rows);
+        return secHead(`${d.slice(5).replace("-", "/")}（${youbi(d)}）に出した候補`, "", rows.length)
+          + rows.map(card).join("");
+      }).join("");
+      if (days.length > use.length) {
+        body += `<button class="more" id="kako-more">もっと前を見る（あと ${days.length - use.length} 日ぶん）</button>`;
+      }
+    }
+    app.innerHTML = `
+      ${tabBar()}
+      <header>
+        <span class="karte tool">過去の候補</span>
+        <h1>過去の候補</h1>
+        <p class="sub">これまでにこのページへ出した候補を、出した日ごとに並べています（${esc(S.archive.from)} 〜 ${esc(S.archive.to)}）。<b>いまバズっている話題ではありません。</b>元の投稿は古くなっているので、引用するときは日付を確かめてください。下書きや型を見返す・書き方の参考にする、という使い方に向いています。「投稿文を作る」を押すと、当時の下書きと、ご自身で書く欄が出ます。</p>
+      </header>
+      ${body}
+      <div class="status" id="status" role="status" aria-live="polite">${esc(msg)}</div>`;
+    bindTabs();
+    shownItems.forEach(bind);
+    const mb = document.getElementById("kako-more");
+    if (mb) mb.onclick = () => { archDays += 7; render(); };
+  }
+
   function secHead(title, note, count) {
     return `<h2 class="sec-h">${esc(title)}<span class="sec-n">${count}件</span>
       ${note ? `<span class="sec-note">${esc(note)}</span>` : ""}</h2>`;
   }
 
   function render() {
+    if (tab === "kako" && S.archive) { renderKako(); return; }
     const posted = ALL().filter(i => st(i) === "posted").length;
     const skipped = ALL().filter(i => st(i) === "skipped").length;
     const left = ALL().filter(inPlay).length;
@@ -709,6 +785,7 @@ details>summary::-webkit-details-marker{display:none}
     const yagoShown = YAGO.filter(i => inPlay(i) || undoing.has(i.id));
 
     app.innerHTML = `
+      ${tabBar()}
       ${staleBanner()}
       <header>
         <span class="karte tool">引用候補</span>
@@ -732,7 +809,7 @@ details>summary::-webkit-details-marker{display:none}
         : (hasY ? secHead("① 今までの候補（引用）", "Xで伸びている投稿を引用して、先生の一言を添えます", shown.length) : "")}
       ${shown.length ? shown.map(card).join("")
         : (S.capped
-          ? '<div class="done-note">今朝は引用候補がありません（Xの読み取りが今月の上限に達しています）。</div>'
+          ? `<div class="done-note">今朝は引用候補がありません（Xの読み取りが今月の上限に達しています）。${S.archive ? "<br>前に出した候補は、上の「過去の候補」から見られます。" : ""}</div>`
           : (hasBC
             ? '<div class="done-note">今朝は、直近48時間でバズっている引用候補が見つかりませんでした。下のニュースと型をご覧ください。</div>'
             : '<div class="done-note">在庫がなくなりました。広報に候補の取り直しを依頼してください。</div>'))}
@@ -751,6 +828,7 @@ details>summary::-webkit-details-marker{display:none}
         この画面の記録（見送り・投稿）は、<b>お使いの端末のブラウザに保存されます。</b>スマホとパソコンでは別々に記録されるので、スマホで見送った候補はパソコンではまだ残っています。
       </div>`;
 
+    bindTabs();
     shown.forEach(bind);
     newsShown.forEach(bind);
     kataShown.forEach(bind);
@@ -786,6 +864,11 @@ details>summary::-webkit-details-marker{display:none}
       if (it.bridge) t += `<span class="tier bridge">関連：${esc(it.bridgeWord)}</span>`;
     }
     if (it.kind === "kata" && it.kataName) t += `<span class="tier kata">型：${esc(it.kataName)}</span>`;
+    if (it.arch) {
+      if (it.wasPosted || st(it) === "posted") t += `<span class="tier fresh">投稿済み</span>`;
+      t += `<span class="tier seen">元の投稿 ${esc(it.date || "")}</span>`;
+      return t;
+    }
     t += it.isNew ? `<span class="tier fresh">新着</span>` : `<span class="tier seen">昨日までの候補</span>`;
     if (it.stale) t += `<span class="tier stale">やや古い投稿</span>`;
     return t;
@@ -829,7 +912,7 @@ details>summary::-webkit-details-marker{display:none}
         <div class="draft folded">
           <div class="actions">
             <button class="btn-open" id="o${esc(it.id)}">投稿文を作る</button>
-            <button class="btn-skip" id="k${esc(it.id)}">見送る</button>
+            ${it.arch ? "" : `<button class="btn-skip" id="k${esc(it.id)}">見送る</button>`}
           </div>
         </div>` : `
         <div class="draft">
@@ -861,9 +944,9 @@ details>summary::-webkit-details-marker{display:none}
               <a class="btn-post side" id="j${esc(it.id)}" href="${esc(composeFor(it, owns[it.id] || ""))}"
                  target="_blank" rel="noopener" aria-label="ご自身の文でXに投稿する">投稿<br>する</a>
             </div>
-            <div class="actions">
+            ${it.arch ? "" : `<div class="actions">
               <button class="btn-skip wide" id="k${esc(it.id)}">この候補は見送る</button>
-            </div>
+            </div>`}
           </div>` : `
           <div class="actions">
             ${it.image ? `<button class="btn-share" id="s${esc(it.id)}">画像付きで投稿</button>` : ""}
